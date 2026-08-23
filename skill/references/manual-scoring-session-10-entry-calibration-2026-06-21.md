@@ -1,6 +1,6 @@
 # Manual V5.0.0 Scoring Session — 10 Entry Calibration (2026-06-21)
 
-**Session:** agent / nvidia/Kimi-K2.6-NVFP4  
+**Session:** AGENT / nvidia/Kimi-K2.6-NVFP4  
 **Scan files:** 541 total (UNTALENT 60, UNjobsnet 244, impactpool 237)  
 **Valid after Phase 1:** 10 entries  
 **User constraint:** "DO NOT DEVELOP new scripts or optimize any process. Efficiency is not priority. Quality is the priority."

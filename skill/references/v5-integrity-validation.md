@@ -35,7 +35,7 @@ Run this after any major SKILL.md edit:
 
 ```python
 import re
-path = "config/profiles/agent/skills/research/vacancy-compatibility-scoring-engine/SKILL.md"
+path = "skills/research/vacancy-compatibility-scoring-engine/SKILL.md"
 with open(path, 'r', encoding='utf-8') as f:
     text = f.read()
 
@@ -84,7 +84,7 @@ print("No active negative penalties in domain caps")
 
 ## Cross-Profile File Location Pitfall
 
-When this skill is active under the `agent` profile, the canonical path is:
-`config/profiles/agent/skills/research/vacancy-compatibility-scoring-engine/SKILL.md`
+When this skill is active under the `AGENT` profile, the canonical path is:
+`skills/research/vacancy-compatibility-scoring-engine/SKILL.md`
 
 During a rebuild, `write_file` and `patch` may block with cross-profile soft guards. Use `execute_code()` with Python's `open(path, 'w')` after confirming the active profile path.
