@@ -2,7 +2,7 @@
 name: vaccancy-compatibility-scoring-engine
 description: >-
   Evidence-based HERMES engine for evaluating complete vacancies against User
-  Marković's current CV repository. Use for UN/IO, NGO/INGO and commercial
+  Surname's current CV repository. Use for UN/IO, NGO/INGO and commercial
   vacancies, individual or batch review, LinkedIn triage and vacancy-tracker
   updates. Produces one traceable professional-fit score while keeping legal
   eligibility, personal pursue filters and strategic value separate.
@@ -79,7 +79,7 @@ Return these fields:
 - `FIT_SCORE`
 - `FIT_VERDICT`
 - `LEGAL_ELIGIBILITY = PASS | FAIL | UNKNOWN`
-- `PREFERENCE_DECISION = PURSUE | DO_NOT_PURSUE | CONFIRM_WITH_GORAN`
+- `PREFERENCE_DECISION = PURSUE | DO_NOT_PURSUE | CONFIRM_WITH_USER`
 - `STRATEGIC_VALUE = HIGH | MEDIUM | LOW | UNKNOWN`
 - `APPLICATION_DECISION = PRIORITY_APPLY | APPLY | SELECTIVE_APPLY | HOLD | DO_NOT_PURSUE`
 - `CONFIDENCE = HIGH | MEDIUM | LOW`
@@ -161,7 +161,7 @@ specific instruction from User overrides a default. Always cite the trigger.
 
 Do not use a compensation floor when currency, gross/net basis, workload or
 employment type makes the comparison unreliable; use confirmation instead.
-### 7.2 `CONFIRM_WITH_GORAN`
+### 7.2 `CONFIRM_WITH_USER`
 - Compensation is ambiguous, crosses the applicable floor or appears close
   enough that gross/net basis or workload could change the result.
 - Pure consultancy has no stated rate.
@@ -182,7 +182,7 @@ Possible overqualification is not an automatic score reduction. Evaluate actual
 scope in Parameter 3 and flag the retention/practical risk separately.
 
 Return:
-`PREFERENCE_DECISION = PURSUE | DO_NOT_PURSUE | CONFIRM_WITH_GORAN`
+`PREFERENCE_DECISION = PURSUE | DO_NOT_PURSUE | CONFIRM_WITH_USER`
 
 Preserve the professional-fit score even when the role is not pursued.
 ## 8. Requirement-to-evidence map
@@ -350,7 +350,7 @@ gates or lift a role across a fit threshold.
 Apply in this order:
 1. Legal `FAIL` → `DO_NOT_PURSUE`.
 2. Preference `DO_NOT_PURSUE` → `DO_NOT_PURSUE`.
-3. Legal `UNKNOWN`, preference `CONFIRM_WITH_GORAN`, or decisive user input
+3. Legal `UNKNOWN`, preference `CONFIRM_WITH_USER`, or decisive user input
    required → `HOLD`.
 4. Fit 85–100 → `PRIORITY_APPLY`.
 5. Fit 75–84 → `APPLY`.
@@ -409,7 +409,7 @@ Machine-readable summary:
   "fit_verdict": "",
   "cap_applied": null,
   "legal_eligibility": "PASS | FAIL | UNKNOWN",
-  "preference_decision": "PURSUE | DO_NOT_PURSUE | CONFIRM_WITH_GORAN",
+  "preference_decision": "PURSUE | DO_NOT_PURSUE | CONFIRM_WITH_USER",
   "strategic_value": "HIGH | MEDIUM | LOW | UNKNOWN",
   "application_decision": "PRIORITY_APPLY | APPLY | SELECTIVE_APPLY | HOLD | DO_NOT_PURSUE",
   "confidence": "HIGH | MEDIUM | LOW",
