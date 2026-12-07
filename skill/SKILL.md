@@ -36,15 +36,17 @@ unless explicitly requested. A scoring-only or tracker-only request must not
 expand into document drafting.
 ## 2. Authoritative sources
 ### 2.1 Current CV repository
-Load the newest authoritative file whose name begins with
-`CV_REPOSITORY_DATABASE` before scoring. Resolve it in this order:
-1. File or path supplied in the current request.
-2. Configured `CV_REPOSITORY_PATH`.
-3. `~/CV_REPOSITORY_DATABASE.md`.
-4. Newest accessible `CV_REPOSITORY_DATABASE*.md` in the permitted workspace.
+**`skill_view(name='cv-repository')` is the first action of every scoring task.** That skill is the index and
+records the authoritative path; the database file itself is
+`~/CV_REPOSITORY_DATABASE.md`. Then read it with `read_file`.
 
-Record its filename and internal version. If apparently authoritative versions
-conflict and the user did not select one, stop and request clarification.
+Do **not** locate the repository by searching the filesystem. The Desktop tree holds about ten decoy copies
+(`OLD/`, `OLD CV/`, `POSAO/`, `.bak_*`, `_OLD2`, `_OLD38`, `copy.md`, `backup.md`) alongside unrelated PDFs, so
+a name-based search cannot identify the authoritative file and reading a stale copy silently corrupts every
+score in the batch. If the recorded path is missing, stop and ask — do not guess an alternative.
+
+Read the repository at that fixed path, and record its filename and internal version. If apparently
+authoritative versions conflict and the user did not select one, stop and request clarification.
 
 Follow the repository's own authority rules, especially:
 - career facts and evidence in Part I;
@@ -70,6 +72,22 @@ A final numerical score requires the complete substantive JD:
 
 A vacancy ID, travel detail, salary or exact closing time may remain `UNKNOWN`
 if responsibilities and selection requirements are otherwise complete.
+
+**Read the JD to its physical end before scoring.** Employment-language requirements are
+routinely posted as a trailing table after the responsibilities and "additional information"
+blocks — UNOPS and Council of Europe notices place a `Language | Proficiency | Requirement`
+table in the final section, where a single line ("French — Fluent — Required") is a hard gate.
+Scoring from the responsibilities block alone misses it and overstates eligibility.
+
+**A description that stops mid-sentence at a round character count is truncated, not
+complete.** Aggregator APIs commonly cap the stored JD (e.g. exactly 10,000 characters),
+cutting the education/qualifications block. Fetch the employer's own posting for the missing
+block: if the extractor returns the employer page with the JD body collapsed to "…"
+placeholders, pull the raw HTML with Python `urllib` in a `terminal()` call and strip the tags
+(drop script/style, convert block tags to newlines, strip remaining markup) instead of
+re-running the extractor — `curl` can fail its TLS handshake against career portals on this
+host while `urllib` succeeds. If the block cannot be retrieved, cap `CONFIDENCE` at `MEDIUM`, add `JD_TRUNCATED` to `FLAGS`,
+and state which block was missing — never present a truncated JD as a complete one.
 
 For a title, preview, search snippet or truncated description, do not score.
 Use the rapid-triage module in §18 or respond:
@@ -122,10 +140,19 @@ Return `PASS`, `FAIL` or `UNKNOWN` for every applicable gate:
 | Gate | Test |
 |---|---|
 | Nationality/local hire | Compare the exact restriction with repository-documented citizenship or residency. |
+| Residency / work location | A stated base requirement ("must be based in the U.S.", "must reside in <country>") is a location gate, not a work-model preference: `FAIL` when the repository documents no such residency or work authorisation. "Fully remote" does not neutralise it — read the clause on the employer's own JD page, never infer it from the word "remote" in a post. |
 | Work authorisation | Verify existing rights when required. Explicit international eligibility plus sponsorship/support is `PASS` unless another restriction applies. |
 | Degree/licence/clearance | Use `FAIL` only when explicitly non-waivable and clearly absent; otherwise use `UNKNOWN` or a mandatory evidence gap. |
 | Eligible population | Reject roles restricted to students, recent graduates or another population User cannot enter. |
-| Deadline | Use `FAIL` only when it has definitively passed. |
+| Deadline | Use `FAIL` only when it has definitively passed. An aggregator's `is_active` flag is not a deadline — take the date from the JD body or the employer page, because listings stay "active" for weeks after the stated closing date. |
+
+**A fresh posting can still carry a stale deadline.** The conflict runs both ways: a card posted hours ago
+whose JD body ends with `Application Deadline: <a date months past>` is a copy-pasted repost, and the written
+date still governs — record the gate as `FAIL`, add `DEADLINE_CONFLICT`, state that one employer confirmation
+is warranted, and publish the fit score beside the rejection rather than deleting either. A recent posted-age
+never overrides the JD's own date; do not pass the gate on the assumption that the year is a typo.
+
+**Reconcile the listing's location field with the JD's own location block.** Commercial ATS listings often carry a broad region in the metadata (`EMEA, NORAM`) while a narrower clause sits at the end of the JD ("Location: North America or Western Europe", "AMER preferred", or a country list beside "Remote"). The substantive clause governs: when it names a region that excludes the candidate's documented base, that is `FAIL`; when membership is genuinely arguable (a Balkans base against "Western Europe"), record `UNKNOWN`, require confirmation and set `HOLD` — never let the broader listing field silently pass the gate. A trailing "preferred" is a competitive disadvantage, not a location gate.
 
 If any gate is `FAIL`, set `LEGAL_ELIGIBILITY = FAIL` and
 `APPLICATION_DECISION = DO_NOT_PURSUE`. When a full JD exists, retain the fit
@@ -149,6 +176,9 @@ specific instruction from User overrides a default. Always cite the trigger.
 - Primarily daily production coding as software, backend, frontend, full-stack,
   DevOps, ML or similar engineer. Do not trigger for engineering management,
   architecture, product, technical programme or transformation leadership.
+  When a role splits its output between process redesign/adoption and building
+  the tooling, use `CONFIRM_WITH_USER` rather than this exclusion; the exclusion
+  applies when building is the primary output.
 - Gambling, betting, casino, adult entertainment, questionable speculative
   crypto/token activity, spyware/surveillance abuse, political influence
   operations, grey-market finance or a comparable material reputation risk.
@@ -171,6 +201,9 @@ employment type makes the comparison unreliable; use confirmation instead.
 - Roster, talent pool or speculative pipeline rather than a funded vacancy.
 - Role may be overwhelmingly sales/commission driven without clear strategic,
   technical or leadership ownership.
+- Employer identity is withheld behind a recruiter or agency, or the vacancy exists
+  only as a feed post with no vacancy ID and no stated deadline — treat as an
+  unverifiable opening (`CONFIRM_WITH_USER`), never as a confirmed funded vacancy.
 - Employer activity creates a possible, but not established, reputation risk.
 
 If permanent-role compensation is simply unstated, add
@@ -307,7 +340,58 @@ the application decision to `HOLD` when it could materially change the result.
 Adjacent evidence alone does not trigger a gap cap unless the exact requirement
 is explicitly non-transferable.
 
+- **A degree-FIELD mismatch is scored, not capped, when the JD carries an
+  equivalency clause.** Wording such as "…in Economics, Finance, Statistics, or a
+  related field of study or equivalent" or "a first-level degree plus N additional
+  years" makes the credential waivable: record `ADJACENT` in P1, reduce P5, and do
+  NOT apply the 49 credential cap. Apply that cap only when the JD states the
+  credential as non-negotiable with no equivalency route. The same waiver extends
+  to a tool/platform requirement carrying an explicit comparability route
+  ("… or a comparable tool"): record `ADJACENT` and do not gap-cap it — the DOMAIN
+  rule below targets domain-experience lines, not waivable tool lists.
+- **A required DOMAIN is not waived by adjacent analytics strength.** A mandatory
+  "experience in <domain>" line (behavioral science, survey/statistics work,
+  economic statistics) is `GAP` when the repository holds no evidence of that
+  domain, however strong the adjacent data/AI evidence is. The gap and its cap
+  follow the requirement as written, not the neighbouring capability.
+- **A compound mandatory line is ONE requirement, scored on its weakest decisive
+  element.** When a single bullet joins a domain to an adjacent capability
+  ("experience with <domain> policy and licensing practice, and technical fluency
+  to work with an engineering lead"), the easier half does not lift the status:
+  the pair is `GAP` when the domain half has no repository evidence, and the
+  matching cap applies. Splitting the clause to bank the easy half as `DIRECT`
+  adds a full criticality unit to P1 and hides exactly the gap the score exists
+  to surface.
+- **Judge `GAP` vs `ADJACENT` by the missing element's own discipline.** A
+  capability nested inside a domain the repository documents (master-data work
+  inside a managed ERP implementation) is `ADJACENT` — tight, specific transfer,
+  and per the rule above it triggers no cap. A discipline with zero documented
+  practice (UX with no user-centred-design or usability evidence) is `GAP`
+  however many adjacent product or interface responsibilities exist, because
+  nothing transfers from a discipline never practised. This boundary decides
+  whether the gap caps apply.
+
 Report raw score, cap trigger and final score.
+
+- **A `Required certifications` line is a mandatory selection criterion, not a
+  nice-to-have.** When a JD lists credentials as required (data/AI governance
+  certificates, ISO/IEC 42001, IAPP AIGP, DAMA CDMP, SAFe, Azure Fundamentals) and
+  the repository evidences none of them, that is a mandatory `GAP` at the stated
+  criticality however strong the adjacent leadership and transformation evidence is;
+  two such gaps cap at 49. Run the CV token grep on the required list BEFORE the
+  P1–P8 pass — discovering it afterwards wastes the whole pass.
+
+**Commercial AI/ML engineering gates — fixed statuses for this repository.**
+"N+ years building production software/AI applications", PyTorch/TensorFlow or
+model fine-tuning, Kubernetes/IaC/CI-CD-for-AI, TypeScript/Node, and "shipped
+production LLM systems, not demos or POCs" are `GAP`s however strong the agentic
+and RAG evidence is: SEAN 3.0, NEKRETNINE and UN-JOBS-SEARCH are documented
+functional demonstrators (CV repository §4.9–4.11), never production
+deployments. Two such gaps cap at 49; one decisive gap at 64. Both reverse
+errors — treating a demonstrator as production, or a scripting/adoption
+background as professional software engineering — inflate an engineering JD by
+15–20 points. Agentic frameworks, MCP tooling, RAG use and business-process
+analysis stay `DIRECT`; that contrast is what the score must show.
 ## 11. Confidence
 - `HIGH`: full JD; current repository; requirements clear; decisive evidence
   directly traceable; no material unresolved input.
@@ -360,6 +444,14 @@ Apply in this order:
 For fit 50–64, strategic value `HIGH` may support `HOLD` for networking or
 human review, not an automatic application. Strategic value only breaks ties
 within the same decision band.
+
+**Fit and level can diverge legitimately — do not distort the score to force the decision.**
+A junior vacancy (3–5 years, IC3/MGR2) whose minimums are generic can score 75–85 because P1
+and P5 are fully met. Keep the arithmetic honest: carry the mismatch in P3 and reject through
+the preference filter (`role clearly below P-3 or a credible P-3-equivalent scope`), then show
+fit and decision together with the reason in the same table row. A high score beside
+`DO_NOT_PURSUE — level` is the correct output, not a contradiction; shaving P1/P5 to make the
+rejection look consistent destroys comparability across the batch.
 ## 15. Track calibration
 ### `UN_IO`
 - Distinguish professional/international posts from National Officer and local
@@ -368,6 +460,32 @@ within the same decision band.
 - Map competency-framework language to evidence without awarding keyword points.
 - Evaluate fixed-term, temporary, consultancy, roster and staff contracts as
   different practical propositions.
+- **Read the grade band off the entry requirement, not the title.** A post titled
+  "Project Officer"/"Specialist" whose minimum is an advanced degree with *no
+  minimum professional experience* is an entry professional grade (IMF A09–A10),
+  i.e. below the P-3 floor: score P3 for the level mismatch and report the grade as
+  a preference flag, never let a strong content match lift it into a stronger band.
+  IMF A06–A08 sit below the floor outright.
+- **A residency clause is a legal gate, not a preference filter.** Wording such as
+  "Only candidates who are currently residing in the Washington DC metro area will
+  be considered" is a residency `FAIL` for a Belgrade-based candidate, whatever the
+  fit. It sits under the qualifications block, after the duties, and is easy to miss
+  when scoring from responsibilities alone — read the whole minimum-qualifications
+  section before starting the P1–P8 pass.
+- **Croatian is an EU official language, and the repository documents it as fluent.**
+  An EU-agency clause requiring "thorough knowledge (C1) of one EU language and satisfactory
+  knowledge (B2) of another" is therefore MET by English + Croatian. Read the repository's
+  language table before invoking the missing-language cap: that cap belongs only to a
+  language the repository does not evidence at the required level. Capping an EU-agency role
+  at 49 on the second-language clause alone is a scoring error.
+- **"The above language requirements are interchangeable" swaps the LEVEL between the
+  listed languages; it does not delete the second language.** A notice reading *Expert
+  knowledge of English. Intermediate knowledge of French.* with that note still requires
+  an intermediate-level second language: expert English plus basic French is a central
+  mandatory language `GAP` (cap 49), not a pass. Read the repository's language table
+  literally — `Basic` never satisfies an intermediate (`B1`/`B2`) requirement, and only a
+  language the repository evidences at the required level closes the clause.
+
 ### `NGO_INGO`
 - Test mission/field context, donor compliance, safeguarding, grants, partnership
   and humanitarian/development experience only when the JD requires them.
@@ -380,6 +498,13 @@ within the same decision band.
   commercial leadership from pure quota-carrying sales.
 - Treat employer attractiveness, compensation and interview speculation only in
   preference/strategic layers, never as fit points.
+- **A US-metro posting whose JD is silent on sponsorship is `UNKNOWN`, not `PASS` and not
+  `FAIL`.** Large US employers name the city (Cupertino, Austin, New York) but routinely omit any
+  work-authorisation clause; the repository documents EU/Serbian citizenship only. A *stated* base
+  requirement stays `FAIL` per §6 — an unstated one is `UNKNOWN`: set
+  `APPLICATION_DECISION = HOLD`, mark every affected row as contingent on sponsorship, and do not
+  either fail the whole batch on an unstated requirement or quietly pass it. When the entire batch
+  is US-based, name the EMEA alternative as the realistic route in one line.
 ## 16. Required report format
 1. **Executive result** — the required output fields.
 2. **Vacancy classification** — extracted metadata and track.
@@ -422,6 +547,9 @@ Machine-readable summary:
 ## 17. Tracker rules
 Write only when explicitly requested or when an established workflow clearly
 authorises automatic tracker updates. Default to `TRACKER_WRITE = false`.
+An explicit instruction from User in the current conversation to track specific
+vacancies overrides that default — and overrides a `DO_NOT_PURSUE` application
+decision — for exactly the vacancies he named.
 
 Automatic writing requires:
 - complete JD and final score;
@@ -450,6 +578,19 @@ Badges:
 - `❌` do not pursue
 - `⏸` hold
 - `✅` applied
+
+This is the authoritative badge scale for tracker rows: existing rows in the
+live UN tracker files follow it. The colour legend printed in the
+`tracker-file-format` skill (🔴 75+ / 🟠 65–74 / 🟡 50–64 / 🟢 <50) disagrees
+with both this scale and the file content — when the two conflict, use THIS
+scale and report the conflict to User; that skill is locked, so only he can
+correct its legend.
+
+**Tracker write execution:** run the one-shot full-file rewrite from a
+`terminal()` Python process, never from `execute_code` — `execute_code` runs on
+an isolated filesystem, so the write never reaches the real tracker while its
+own in-kernel read-back still passes and reports success. After any tracker
+write, re-read the real file with `read_file` before claiming the rows landed.
 
 Deduplicate by organisation, title and vacancy ID; use deadline as an additional
 check. Preserve unrelated entries on incremental updates. Keep an `APPLIED`
